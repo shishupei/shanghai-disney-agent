@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>迪士尼助手 Demo 对话</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: #0b1020;
+      color: #f5f7ff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .card {
+      width: 100%;
+      max-width: 720px;
+      background: radial-gradient(circle at top left, #1f3b7a, #0b1020 55%);
+      border-radius: 18px;
+      padding: 20px 20px 16px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .status-pill {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(46, 213, 115, 0.12);
+      color: #7bed9f;
+      border: 1px solid rgba(46, 213, 115, 0.35);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2ed573;
+      box-shadow: 0 0 8px rgba(46, 213, 115, 0.9);
+    }
+    #messages {
+      height: 420px;
+      overflow-y: auto;
+      padding: 10px 4px 10px 0;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      background: rgba(4, 7, 22, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.03);
+    }
+    .msg {
+      margin: 8px 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.5;
+      max-width: 92%;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      margin-left: auto;
+      background: linear-gradient(135deg, #2f7efb, #5a8dff);
+      color: #f5f7ff;
+      border-bottom-right-radius: 2px;
+    }
+    .msg.bot {
+      margin-right: auto;
+      background: rgba(40, 44, 67, 0.9);
+      color: #e4e7ff;
+      border-bottom-left-radius: 2px;
+    }
+    .msg.system {
+      text-align: center;
+      margin: 4px auto;
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      margin-top: 8px;
+    }
+    textarea {
+      flex: 1;
+      min-height: 80px;
+      max-height: 140px;
+      resize: vertical;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 8px 10px;
+      font-size: 14px;
+      background: rgba(4, 7, 22, 0.95);
+      color: #f5f7ff;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: #4c8dff;
+      box-shadow: 0 0 0 1px rgba(76, 141, 255, 0.5);
+    }
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 9px 18px;
+      background: linear-gradient(135deg, #ffd66b, #ff9f1a);
+      color: #1a1304;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 24px rgba(255, 159, 26, 0.35);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .hint {
+      font-size: 12px;
+      opacity: 0.75;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-header">
+      <div class="title">迪士尼助手 Demo 对话</div>
+      <div class="status-pill">
+        <span class="status-dot"></span>
+        <span id="status-text">就绪</span>
+      </div>
+    </div>
+    <div id="messages"></div>
+    <div class="input-row">
+      <textarea id="input" placeholder="在这里输入你的问题，例如：帮我规划今天在上海迪士尼的路线"></textarea>
+      <button id="send">发送</button>
+    </div>
+    <div class="hint">提示：按 Enter 发送，Shift+Enter 换行。默认请求 `http://localhost:8000/chat`。</div>
+  </div>
+
+  <script>
+    const API_URL = "http://localhost:8000/chat";
+
+    const messagesEl = document.getElementById("messages");
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const statusText = document.getElementById("status-text");
+
+    let history = [];
+    let sending = false;
+
+    function appendMessage(role, content) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.textContent = content;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function setSendingState(isSending) {
+      sending = isSending;
+      sendBtn.disabled = isSending;
+      statusText.textContent = isSending ? "思考中…" : "就绪";
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text || sending) return;
+
+      appendMessage("user", text);
+      inputEl.value = "";
+      setSendingState(true);
+
+      try {
+        const resp = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, history })
+        });
+
+        if (!resp.ok) {
+          const detail = await resp.text();
+          appendMessage("system", "请求失败: " + resp.status + " " + detail);
+          setSendingState(false);
+          return;
+        }
+
+        const data = await resp.json();
+        history = data.history || [];
+        appendMessage("bot", data.response || "[空响应]");
+      } catch (e) {
+        appendMessage("system", "网络错误: " + e.message);
+      } finally {
+        setSendingState(false);
+        inputEl.focus();
+      }
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    appendMessage("system", "欢迎使用迪士尼助手 Demo，对话内容仅用于演示。");
+    inputEl.focus();
+  </script>
+</body>
+</html>
+
